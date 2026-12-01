@@ -96,6 +96,18 @@ One dot per run.
     of swing peak against block height is +0.28 ± 0.26 m/m vs +0.03 ± 0.27 blind. This
     counts only swings that start before either foot has reached that block, so blind
     runs are the null.
+  - **Video (cherry-picked to exaggerate the effect):**
+    `eval_videos/collage_2x2_foot_lift_sensor.mp4`, still in
+    [`figures/foot_lift_contact_sheet.png`](figures/foot_lift_contact_sheet.png), built
+    by `make_video.py`.
+    - Same-seed pair `i5dr3ysp` (`eff+priv`, blind) vs `d7ytv3fx` (`eff+sensor+priv`).
+    - Columns: course `h0.3_irr1_s2` | flat ground. Each tile shows the first 16 s.
+    - Rendered from the very recordings the numbers come from.
+    - The shown flat episodes (0.78 vs 0.43 m) lie beyond the ends of the
+      conditions' run-mean ranges: 0.55–0.76 m blind, 0.45–0.67 m with sensor.
+    - On the block course the condition means barely differ (0.72 vs 0.70 m), so
+      those tiles (0.81 vs 0.59 m) exaggerate more than the flat ones.
+    - Numbers in `video_audit.txt`.
 - **Forward model:**
   - More regular left/right alternation: R = 0.93 ± 0.06 vs 0.74 ± 0.14.
   - Less torso pitching: 0.26 vs 0.40 rad.

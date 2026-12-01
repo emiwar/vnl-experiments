@@ -1,0 +1,18 @@
+# collage_2x2_foot_lift_sensor.mp4: foot lift without (top) vs with (bottom) block sensor.
+# Cherry-picked illustration; the distribution is figures/gait_features.png.
+# First 640 frames (16 s) of each episode, rendered from activations_dmc step 480215040; swing peak over those frames.
+tile,wandb_id,condition,seed_pair,course,episode,course_name,swing_peak_window,swing_peak_episode,return_episode,reward_480M
+0,i5dr3ysp,eff+priv,i42/p1234,h0.3_irr1,2,h0.3_irr1_s2,0.812,0.792,864,718.5
+1,i5dr3ysp,eff+priv,i42/p1234,flat,1,flat,0.780,0.771,926,718.5
+2,d7ytv3fx,eff+sensor+priv,i42/p1234,h0.3_irr1,2,h0.3_irr1_s2,0.589,0.567,712,727.5
+3,d7ytv3fx,eff+sensor+priv,i42/p1234,flat,2,flat,0.430,0.436,939,727.5
+# condition swing_peak on flat (gait.csv, all runs):
+#                   mean    min    max  count
+# condition                                  
+# eff+priv         0.719  0.551  0.763      6
+# eff+sensor+priv  0.607  0.452  0.668      7
+# condition swing_peak on h0.3_irr1 (gait.csv, all runs):
+#                   mean    min    max  count
+# condition                                  
+# eff+priv         0.721  0.674  0.780      6
+# eff+sensor+priv  0.697  0.566  0.766      7
