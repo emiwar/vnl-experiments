@@ -65,6 +65,7 @@ tested hypothesis.
 | Interpretable weight differences? | **Yes, mostly in the first layer and the output head.** The forward model's predictor weights past actions the way the actuator physics requires. |
 | Implicit forward model? | **No.** No DelayedMLP layer decodes the current state better than the same layer at initialisation, or better than a random nonlinear expansion of its input. The explicit FM does. |
 | Factors from weights? | **Servo: always (6/6 same-seed, matched-reward pairs).** The others only within a network type, and much of their pooled signal is reward. |
+| Population activity (PCA)? | **One low-dimensional limit cycle in every network**, as cyclic as the gait is regular. On identical states, representations group by actuator (learned) and by input architecture (already at init), not by sensor or critic (§6). |
 | Strategy? | Blind nets step high everywhere; sensor nets scale step height to the block ahead. Efference nets are high-gain and jerky. FM nets are smoother and more regular. Servo nets give up velocity feedback for the block sensor. |
 
 ## 1. Behaviour: are the gaits different?
@@ -144,8 +145,11 @@ walker onto a different strategy, except servo, which changes the actuator itsel
 
 `attribution.py` takes the Jacobian of the action mean with respect to everything the
 actor pathway is given, at the states it visits. For FM runs the Jacobian runs through
-predictor and decoder. Each input's attribution is |∂a/∂x| × std(x), and the figure
-shows each input group's share of the total.
+predictor and decoder. The Jacobian is the full 6 × D matrix ∂μ_j/∂x_i of the
+pre-tanh action mean μ. Input i's attribution is mean over states and over the six
+action dims j of |∂μ_j/∂x_i|, times std(x_i) over the visited states. The absolute
+value is taken per element before averaging, so opposite-signed effects on different
+joints do not cancel. The figure shows each input group's share of the total.
 
 ![Input attribution by condition](figures/attribution.png)
 
@@ -205,7 +209,11 @@ each visited state and computes its spectral radius ρ.
 ## 4. Implicit forward model
 
 `probe.py` (notes in `probe_notes.md`) ridge-decodes the current proprioception (24
-dims) from each actor-pathway layer, with 3-fold cross-validation by held-out episode. It
+dims) from each actor-pathway layer, with 3-fold cross-validation by held-out episode. The
+data pool all three course sets (flat, irregular 0.3 m blocks, 0.3 m stairs; 3 episodes
+each). Fold j holds out episode j of every course, one decoder is fit per run and layer,
+and the figures and table score the concatenated held-out predictions. Per-course scores
+use the same predictions and are summarised under *Contacts* below. It
 scores **delta**: prediction error relative to the variance of obs_t − obs_{t−5}, the
 part the delayed input does not already contain. There are three references:
 
@@ -213,7 +221,11 @@ part the delayed input does not already contain. There are three references:
   [rodent analysis](../../rodent/implicit-forward-model/report.md);
 - **the same layers with the run's rebuilt init weights:** an untrained-network control,
   new here;
-- **a random-features ridge on the input:** what any nonlinear expansion gives.
+- **a random-features ridge on the input:** the standardised input is passed through
+  one fixed, untrained random layer, swish(z·W + b) with 2048 units,
+  W ~ N(0, 1.5²/D) and b ~ N(0, 1). A ridge readout is then fit on those features. This
+  shows what a generic nonlinear expansion of the input gives. It is a rough ceiling
+  from a single draw, not a bound.
 
 ![Probe layer profiles, delta](figures/probe_layers_delta.png)
 
@@ -347,6 +359,142 @@ reason is mechanistic. For the other factors and a matched pair of the *same*
 architecture, there is no such pair in this grid. Across architectures it works only
 with the network type known, and only partly once reward is removed.
 
+## 6. Population activity: PCA and cross-network similarity
+
+`pca.py` analyses the four hidden actor layers (`act0`–`act3`, 256 units each; in FM
+runs these are the decoder). It does PCA within each run and three cross-network
+comparisons. Unit identities differ between networks, so a cross-network comparison
+needs a common footing. Two are used:
+
+- **Stride-aligned:** each run's own closed-loop flat-course activity, averaged over
+  strides resampled to 50 phases (as for `gait_cycles.npz`). Two runs are compared by
+  linear CKA of these 50 × 256 trajectories.
+- **Shared state pool:** every network is run on the same 11 904 recorded states, flat
+  and irregular course, from all 62 runs.
+  - The raw observation is recovered by undoing the source run's normaliser and is then
+    re-normalised with the target network's own statistics.
+  - The efference queue is the source run's last 5 actions.
+  - Pairs are compared by linear CKA. The same is done for each run's untrained network
+    (same seed, same normaliser) as a baseline.
+
+Every per-run metric is also computed on the network's **input**: the normalised
+observation, with the sensor dims in sensor runs. That separates "the network
+represents things differently" from "the network sees a different gait".
+
+![Stride-averaged layer-3 trajectories per condition](figures/pca_trajectories.png)
+
+**Every network shows the same picture: one low-dimensional limit cycle.**
+
+- The top 3 PCs hold 54 % of layer-3 variance (46–61 %). The participation ratio is
+  7.6 (6.3–10.8), against 256 units.
+- On flat ground a median 70 % of activity variance is phase-locked to the stride. The
+  rest is stride-to-stride variability.
+- In PC1/PC2 every run traces a single loop per stride (above). No condition shows a
+  figure-eight, a second loop, or a qualitatively different shape. The shapes vary as
+  much between seeds of one condition as between conditions.
+
+![Per-run geometry](figures/pca_geometry.png)
+
+**Most per-run differences are inherited from the input, i.e. from behaviour:**
+
+- **How cyclic the activity is equals how regular the gait is.**
+  - The phase-locked fraction of layer 3 correlates r = 0.97 with that of the
+    observation itself.
+  - FM nets are more phase-locked: 0.76 vs 0.56 at layer 3. Their input is equally
+    more phase-locked: 0.76 vs 0.52 for proprio. This is the FM's more regular gait
+    (§1).
+- **Servo nets are lower-dimensional:** participation ratio 7.3 vs 8.3 at layer 3. Their
+  observation is too (7.0 vs 9.1), because of the smaller, in-range joint excursions.
+
+**Two differences that are not in the input:**
+
+- **Sensor nets move into new dimensions on terrain.**
+  - Alignment index: the fraction of terrain-course variance captured by the top-10
+    flat-course PCs, over the most any 10 dims could capture.
+  - At the observation it is the same for sensor and blind nets: 0.90 vs 0.90, even
+    though the sensor dims are included.
+  - From the first layer on it is lower in sensor nets: 0.82 vs 0.86 at layer 3
+    (OLS t = −3.3; −3.8 controlling for the input's own alignment).
+  - So the sensor nets amplify four small input dims into terrain-specific activity
+    directions. Blind nets mostly replay the flat-ground cycle on blocks. This is the
+    activity-level counterpart of anticipatory step-height scaling.
+- **Efference nets stay closer to their untrained network.** CKA between trained and
+  untrained activity on the same inputs is 0.62 vs 0.47 at layer 3 (t = 8.4). Their
+  first layers are also lower-dimensional than their observation predicts (t = −8.6 at
+  act0). The efference queue, which is low-dimensional and periodic, dominates the
+  early layers.
+- Privileged critic: no consistent geometry effect.
+
+![Cross-network similarity](figures/pca_similarity.png)
+
+**Stride-aligned, all networks look alike.**
+
+- The CKA between two runs' stride-averaged trajectories is 0.90 for pairs sharing
+  nothing (0.89–0.93 for single-factor pairs), against 0.91 for two seeds of one
+  condition.
+- Once input similarity is regressed out, the factors add at most 0.02.
+- At the level of "what the population does during a stride", there is one solution.
+
+**On identical states, representations differ, mostly by training run, then by actuator
+and architecture.**
+
+- **Training run:**
+  - Two seeds of the same condition reach CKA 0.76 at layer 3. Their untrained
+    networks score 0.73. Within a pair the trained nets are the more similar of the
+    two in 78 % of pairs, by a median of +0.12.
+  - So training pulls a condition's networks only modestly together. Exact replicates,
+    which differ by GPU nondeterminism only, reach 0.89.
+- **Sharing a seed is erased by any factor change:**
+  - Same architecture, same seed, one or more factors changed: 0.62. Same architecture,
+    other seed: 0.62.
+  - The untrained baseline for those same-seed pairs is 0.95.
+  - This is the activity counterpart of the gait-distance result (§1).
+- **Pairs differing in one factor, layer 3** (median CKA, untrained in brackets):
+
+  | factor | trained | untrained |
+  |---|---|---|
+  | privileged critic | 0.77 | 0.76 |
+  | block sensor | 0.73 | 0.69 |
+  | forward model | 0.67 | 0.56 |
+  | efference | 0.60 | 0.65 |
+  | servo | 0.58 | 0.71 |
+
+  Privileged critic and sensor pairs are as similar as two seeds of one condition.
+  **Servo is the only factor that training pulls apart** beyond its baseline.
+- **Nearest neighbours** (`pca_neighbours.csv`): a run's most similar run on the shared
+  pool shares its efference setting 100 % of the time, its forward-model setting 98 %,
+  and its actuator 95 % (chance ≈ 52 %).
+  - For efference and FM, the untrained networks already do this (98 %): it is
+    input/architecture structure, not learning.
+  - For servo it is learned: untrained 57 %, trained 95 %. It holds on the torque-only
+    states (94 %), so it is not just the servo half of the pool being foreign to torque
+    nets.
+  - The sensor grouping weakens with training (89 % → 74 %), and privileged critic
+    stays near chance (82 % vs 68 %).
+  - Same condition: 53 % (untrained 26 %, chance 5 %).
+
+**Reading.** PCA does not reveal hidden strategies beyond those in §1–5. Every network
+runs one low-dimensional stride cycle. Whatever geometry differs between conditions
+(how cyclic, how many dimensions) is already there in the gait it produces. On top of
+that, two things are not inherited from the input:
+
+- the servo controller's representation (consistent with the weights, §5);
+- the sensor nets' terrain-specific dimensions (consistent with anticipatory stepping,
+  §1).
+
+Everything else is idiosyncrasy of the training run.
+
+*Caveats:*
+
+- The pool is partly off-distribution for any given network:
+  - servo-recorded states for torque nets, and vice versa;
+  - efference queues from another actuator.
+  The torque-only pool gives the same medians to within 0.023.
+- Pairs are not independent (each run is in 61 of them), so no p-values are quoted.
+- OLS t-values have seeds not modelled, as in §1.
+- Linear CKA is dominated by the top PCs. It says nothing about low-variance
+  directions, which may still matter for control.
+
 ## Tentative conclusion
 
 The smooth reward picture is not hiding discrete strategies, with one exception:
@@ -396,4 +544,5 @@ than of learning.
 PY=../../../../.venv/bin/python; export OMP_NUM_THREADS=8
 $PY check_forward.py && $PY gait.py && $PY gait_cycle.py && $PY attribution.py
 $PY probe.py && $PY weights.py && $PY plot.py
+$PY pca.py && $PY plot_pca.py   # ~4 min
 ```

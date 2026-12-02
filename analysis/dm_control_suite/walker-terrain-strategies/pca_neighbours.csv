@@ -1,0 +1,6 @@
+measure,efference,forward_model,servo,sensor,privileged_critic,condition
+"trained, shared pool",1.000,0.984,0.952,0.742,0.823,0.532
+"untrained, shared pool",0.984,0.984,0.565,0.887,0.742,0.258
+"trained, stride-aligned",0.597,0.774,0.758,0.613,0.694,0.113
+kinematics,0.694,0.710,0.887,0.774,0.677,0.226
+chance,0.518,0.518,0.518,0.492,0.683,0.045

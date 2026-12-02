@@ -5,5 +5,8 @@
   "gait_distance.png": "walker-terrain-strategies  \u00b7  gait_distances.csv 494fa5bc  \u00b7  vnl-experiments 339ddee  \u00b7  2026-11-23",
   "gait_effects.png": "walker-terrain-strategies  \u00b7  gait.csv 8665aeb3  \u00b7  vnl-experiments 339ddee  \u00b7  2026-11-23",
   "gait_features.png": "walker-terrain-strategies  \u00b7  gait.csv 8665aeb3  \u00b7  vnl-experiments 339ddee  \u00b7  2026-11-23",
-  "gait_signatures.png": "walker-terrain-strategies  \u00b7  gait.csv 8665aeb3  \u00b7  vnl-experiments 339ddee  \u00b7  2026-11-23"
+  "gait_signatures.png": "walker-terrain-strategies  \u00b7  gait.csv 8665aeb3  \u00b7  vnl-experiments 339ddee  \u00b7  2026-11-23",
+  "pca_geometry.png": "walker-terrain-strategies  \u00b7  pca_runs.csv c61c9583  \u00b7  vnl-experiments 24b5a0d  \u00b7  2026-12-01",
+  "pca_similarity.png": "walker-terrain-strategies  \u00b7  pca_pairs.csv 0c033414  \u00b7  vnl-experiments 24b5a0d  \u00b7  2026-12-01",
+  "pca_trajectories.png": "walker-terrain-strategies  \u00b7  pca_traj.npz 35c8bc81  \u00b7  vnl-experiments 24b5a0d  \u00b7  2026-12-01"
 }
