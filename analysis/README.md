@@ -218,7 +218,8 @@ need the cluster, so the split is explicit.
 `activations_dmc`, which records `[T, N]` per-step arrays for `N` episodes:
 - every layer's activations;
 - the observation (`target_proprio`), `qpos`, `qvel`, `actions`, `reward`, `reward_terms`;
-- `foot_pos` and `foot_ground_height`, the height of the ground under each foot;
+- `foot_pos`, and `foot_ground_height`/`foot_ground_tilt`, the height and surface angle
+  (radians, > 0 rising forward) of the ground under each foot;
 - `block_sensor`, the `(dist, top)` of the next two blocks, recorded even for blind runs.
 
 The file layout matches `activations` where they overlap, so
@@ -238,10 +239,25 @@ running off the end is a hard error that should never fire. The `course` spec va
 | `h0.3_irr1` | `h0.3_irr1_s{i}` | three independent samples of the training terrain |
 | `flat` | `flat` | episodes differ only in starting pose |
 | `stairs_h0.3` | `stairs_h0.3` | regular 0.3 m staircase: the training height without the irregularity |
+| `h0.3_irr1_tilt{θ}`, θ ∈ 5,10,…,30 | `h0.3_irr1_s{i}_tilt{θ}` | `h0.3_irr1` with every block's top tilted by ±θ° (out of distribution) |
+
+**Tilted courses** test generalization to a surface orientation training never shows
+(training blocks are always flat-topped). Each is a twin of a training course: the same
+blocks, with every non-buried block's top face rotated by exactly θ about its centre,
+uphill or downhill at random. The signs depend only on the base course, so the six levels
+differ *only* in magnitude, and `h0.3_irr1` is the θ = 0 point; compare episode `i`
+across sets. A block's side face past its high end leans at 90° − θ and is part of the
+ground (`foot_ground_tilt` reads it). The block sensor is blind to tilt: it reads exactly
+what it would on the untilted twin. Files record `course_tilt [N, M]` and attr
+`max_tilt_deg`; recordings made before tilt existed lack both, so read a missing
+`course_tilt` as zeros. Untilted course hashes, spec_ids and recordings are unchanged.
 
 ```bash
 # cluster, once per course set
 sbatch slurm_eval.sh runs.csv activations_dmc --set step=480215040 --set course=h0.3_irr1
+for t in 5 10 15 20 25 30; do
+  sbatch slurm_eval.sh runs.csv activations_dmc --set step=480215040 --set course=h0.3_irr1_tilt$t
+done
 # laptop
 python -m vnl_experiments.artifacts pull --kind activations_dmc --runs analysis/<q>/runs.csv
 ```

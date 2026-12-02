@@ -137,6 +137,33 @@ class TestCourseSets:
             assert np.all(f["foot_ground_height"][:] == 0)
             assert list(f.attrs["course_names"]) == ["flat", "flat"]
 
+    def test_tilted_set_records_the_tilt(self, tmp_path):
+        run_dir = tmp_path / "run"
+        _write_checkpoint(run_dir, NETS["DelayedMLP"], _env_params(height=0.3))
+        config, arrays, _ = R.load_checkpoint_step(run_dir, STEP)
+        out = tmp_path / "tilt.h5"
+        facts = R.record(out, task="WalkerWalkTerrain", config=config, arrays=arrays,
+                         step=STEP, course_set="h0.3_irr1_tilt30", n_episodes=2)
+        assert facts["max_tilt_deg"] == pytest.approx(30.0)
+        import h5py
+
+        with h5py.File(out) as f:
+            assert f.attrs["max_tilt_deg"] == pytest.approx(30.0)
+            for i, cname in enumerate(f.attrs["course_names"]):
+                c = walker_courses.load_course(cname)
+                np.testing.assert_array_equal(f["course_tilt"][i, : c.n_blocks], c.tilt)
+            assert f["foot_ground_tilt"].shape == (N_STEPS, 2, 2)
+            # The walker starts on the flat run-up.
+            assert np.all(f["foot_ground_tilt"][0] == 0)
+
+    def test_untilted_set_records_zero_tilt(self, recorded):
+        _, entry, path, _ = recorded
+        import h5py
+
+        with h5py.File(path) as f:
+            assert not f["course_tilt"][:].any() and f.attrs["max_tilt_deg"] == 0
+        assert entry.resolved["max_tilt_deg"] == 0
+
     def test_running_off_the_course_raises(self, tmp_path, monkeypatch):
         run_dir = tmp_path / "run"
         _write_checkpoint(run_dir, NETS["DelayedMLP"], _env_params(height=0.3))

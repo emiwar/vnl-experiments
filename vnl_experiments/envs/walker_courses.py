@@ -15,6 +15,12 @@ an episode is 25 s, the walker's physical speed ceiling is ~10 m/s, so the worst
 margin. A course that runs out anyway parks blocks at ``PARK_X``, which the recorder
 treats as an error.
 
+*Tilted* courses (``"base"`` recipes) copy a base course's blocks and tilt every block's
+top face by a fixed angle with a random sign (uphill or downhill) -- an eval-only
+perturbation, since training blocks are always flat-topped. The signs depend only on
+``tilt_seed``, so a tilt sweep over one base course differs only in magnitude, and the
+base course is its zero point.
+
 Courses live in ``terrain_courses/`` as ``<name>.npz``, with ``courses.json`` holding
 the recipe for each one and the *sets* the recorder uses (a set lists one course per
 episode, cycled). Regenerate deterministically with::
@@ -28,7 +34,7 @@ import argparse
 import hashlib
 import json
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -43,12 +49,22 @@ DEFAULT_LENGTH_M = 400.0
 
 @dataclass(frozen=True)
 class Course:
-    """One fixed course: block centres ``x`` (ascending) and block ``top`` heights."""
+    """One fixed course: top-face centres ``x`` (ascending), centre ``top`` heights, and
+    per-block ``tilt`` in radians (> 0 rises forward; all zero for an untilted course)."""
 
     name: str
     x: np.ndarray
     top: np.ndarray
     meta: dict[str, Any]
+    tilt: np.ndarray | None = field(default=None)
+
+    def __post_init__(self):
+        if self.tilt is None:
+            object.__setattr__(self, "tilt", np.zeros_like(self.top, dtype=np.float32))
+
+    @property
+    def tilted(self) -> bool:
+        return bool(np.any(self.tilt != 0))
 
     @property
     def n_blocks(self) -> int:
@@ -56,24 +72,31 @@ class Course:
 
     @property
     def sha256(self) -> str:
-        """Hash of the block arrays (not the metadata): the course's identity."""
+        """Hash of the block arrays (not the metadata): the course's identity.
+
+        ``tilt`` is hashed only when some block is tilted, so untilted courses keep the
+        hashes (and ``activations_dmc`` spec_ids) they had before tilt existed.
+        """
         digest = hashlib.sha256()
-        for arr in (self.x, self.top):
+        for arr in (self.x, self.top) + ((self.tilt,) if self.tilted else ()):
             a = np.ascontiguousarray(arr, dtype=np.float32)
             digest.update(str(a.shape).encode())
             digest.update(a.tobytes())
         return digest.hexdigest()
 
     def save(self, path: Path | str) -> None:
-        np.savez(path, x=self.x.astype(np.float32), top=self.top.astype(np.float32),
-                 meta=np.array(json.dumps(self.meta, sort_keys=True)))
+        arrays = dict(x=self.x.astype(np.float32), top=self.top.astype(np.float32))
+        if self.tilted:
+            arrays["tilt"] = self.tilt.astype(np.float32)
+        np.savez(path, **arrays, meta=np.array(json.dumps(self.meta, sort_keys=True)))
 
     @classmethod
     def load(cls, path: Path | str, name: str | None = None) -> "Course":
         path = Path(path)
         with np.load(path, allow_pickle=False) as data:
             return cls(name=name or path.stem, x=data["x"], top=data["top"],
-                       meta=json.loads(str(data["meta"])))
+                       meta=json.loads(str(data["meta"])),
+                       tilt=data["tilt"] if "tilt" in data.files else None)
 
 
 def terrain_config(**overrides: Any):
@@ -110,6 +133,24 @@ def make_course(terrain, *, seed: int, name: str,
                                           "block_halfheight", "start_gap")},
     }
     return Course(name=name, x=x[keep], top=heights[keep], meta=meta)
+
+
+def make_tilted(base: Course, *, tilt_deg: float, tilt_seed: int, name: str) -> Course:
+    """``base`` with every block tilted by ``tilt_deg`` degrees, sign drawn per block.
+
+    The signs depend only on ``tilt_seed`` and the block count, so every tilt level made
+    from one base course tilts the same blocks the same way. Buried (zero-height) blocks
+    stay flat: tilting one would poke it up through the floor.
+    """
+    import jax
+
+    up = np.asarray(jax.random.bernoulli(jax.random.key(tilt_seed), 0.5, (base.n_blocks,)))
+    sign = np.where(up, 1.0, -1.0)
+    tilt = np.where(base.top > 1e-6, sign * np.deg2rad(float(tilt_deg)), 0.0)
+    meta = {**base.meta, "name": name, "base": base.name, "base_sha256": base.sha256,
+            "tilt_deg": float(tilt_deg), "tilt_seed": int(tilt_seed)}
+    return Course(name=name, x=base.x.copy(), top=base.top.copy(), meta=meta,
+                  tilt=tilt.astype(np.float32))
 
 
 # --------------------------------------------------------------------------------------
@@ -152,29 +193,51 @@ def set_sha256(set_name: str) -> str:
     return digest.hexdigest()
 
 
-def stack_courses(courses: Sequence[Course]) -> tuple[np.ndarray, np.ndarray]:
-    """``[N, M]`` arrays for a vmapped batch, padded with ``x = +inf`` (never reached)."""
+def stack_courses(courses: Sequence[Course]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """``[N, M]`` (x, top, tilt) arrays for a vmapped batch, padded with ``x = +inf``
+    (never reached)."""
     m = max(c.n_blocks for c in courses)
     xs = np.full((len(courses), m), np.inf, np.float32)
     tops = np.zeros((len(courses), m), np.float32)
+    tilts = np.zeros((len(courses), m), np.float32)
     for i, c in enumerate(courses):
         xs[i, : c.n_blocks] = c.x
         tops[i, : c.n_blocks] = c.top
-    return xs, tops
+        tilts[i, : c.n_blocks] = c.tilt
+    return xs, tops, tilts
 
 
 def regenerate(out_dir: Path = COURSES_DIR) -> list[Course]:
-    """Rebuild every course from its recipe in ``courses.json``."""
-    made = []
-    for name, recipe in catalog()["courses"].items():
+    """Rebuild every course from its recipe in ``courses.json``.
+
+    Drawn courses first, then tilted ones from the freshly drawn bases (so regenerating
+    into another directory never reads the committed files).
+    """
+    recipes = catalog()["courses"]
+    made: dict[str, Course] = {}
+    for name, recipe in recipes.items():
+        if "base" in recipe:
+            continue
         recipe = dict(recipe)
         seed = int(recipe.pop("seed"))
         length = float(recipe.pop("length_m", DEFAULT_LENGTH_M))
-        course = make_course(terrain_config(**recipe), seed=seed, name=name,
-                             length_m=length)
-        course.save(out_dir / f"{name}.npz")
-        made.append(course)
-    return made
+        made[name] = make_course(terrain_config(**recipe), seed=seed, name=name,
+                                 length_m=length)
+    for name, recipe in recipes.items():
+        if "base" not in recipe:
+            continue
+        made[name] = make_tilted(made[recipe["base"]], tilt_deg=recipe["tilt_deg"],
+                                 tilt_seed=recipe["tilt_seed"], name=name)
+    for name, course in made.items():
+        path = out_dir / f"{name}.npz"
+        # Rewrite only what changed: np.savez stamps the zip with the current time, so
+        # an unconditional save would churn every committed file.
+        if path.exists():
+            old = Course.load(path, name)
+            if old.sha256 == course.sha256 and old.meta == course.meta:
+                continue
+        course.save(path)
+    return [made[name] for name in recipes]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -185,8 +248,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "make":
         for c in regenerate():
+            tilt = (f", tilt +-{np.rad2deg(np.abs(c.tilt).max()):.0f} deg" if c.tilted
+                    else "")
             print(f"{c.name}: {c.n_blocks} blocks to x={c.x[-1]:.1f} m, "
-                  f"tops {c.top.min():.3f}-{c.top.max():.3f} m, sha {c.sha256[:12]}")
+                  f"tops {c.top.min():.3f}-{c.top.max():.3f} m{tilt}, sha {c.sha256[:12]}")
     else:
         cat = catalog()
         for name in cat["courses"]:

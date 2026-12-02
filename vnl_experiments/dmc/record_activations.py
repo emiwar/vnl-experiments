@@ -102,13 +102,15 @@ def load_checkpoint_step(ckpt_dir: Path | str, step: int):
 # --------------------------------------------------------------------------------------
 
 
-def record_rollout(env: WalkerTerrain, networks, course_x, course_top, n_steps: int, key):
+def record_rollout(env: WalkerTerrain, networks, course_x, course_top, course_tilt,
+                   n_steps: int, key):
     """One vmapped rollout, episode ``i`` on course ``i``; returns ``[T, N, ...]`` arrays."""
     rec = with_recording(networks)
     rec.eval()  # deterministic actions
 
     n = int(course_x.shape[0])
-    env_states = jax.vmap(env.reset_on_course)(jax.random.split(key, n), course_x, course_top)
+    env_states = jax.vmap(env.reset_on_course)(jax.random.split(key, n), course_x,
+                                               course_top, course_tilt)
     env_states = env_states.replace(done=env_states.done.astype(float))
     net_states = rec.initialize_state(n)
     foot_ids = jp.array([env.mj_model.body(f).id for f in FEET])
@@ -117,9 +119,10 @@ def record_rollout(env: WalkerTerrain, networks, course_x, course_top, n_steps: 
     def describe(data):
         """Per-episode facts about one state (vmapped over episodes by the caller)."""
         feet = data.xpos[foot_ids][:, [0, 2]]                              # [2, (x, z)]
-        ground = jax.vmap(lambda x: env._ground_height_under(data, x))(feet[:, 0])
+        ground, ground_tilt = jax.vmap(lambda x: env.ground_under(data, x))(feet[:, 0])
         return dict(
             qpos=data.qpos, qvel=data.qvel, foot_pos=feet, foot_ground_height=ground,
+            foot_ground_tilt=ground_tilt,
             block_sensor=env._terrain_obs(data),
             torso_x=data.xpos[torso_id, 0],
             n_parked=jp.sum(data.mocap_pos[:, 0] <= PARK_X / 2),
@@ -174,13 +177,14 @@ def record(out_path: Path | str, *, task: str, config: Mapping[str, Any],
     env = build_env(task, env_params, impl=impl)
     courses = walker_courses.courses_for_episodes(course_set, n_episodes)
     for c in courses:
-        env.check_course(c.x, c.top)
-    xs, tops = walker_courses.stack_courses(courses)
+        env.check_course(c.x, c.top, c.tilt)
+    xs, tops, tilts = walker_courses.stack_courses(courses)
     nets = build_network(net_params, env, arrays, seed)
     n_steps = int(n_steps or env_params.get("episode_length", 1000))
 
-    rollout = nnx.jit(record_rollout, static_argnums=(0, 4))
-    ys = rollout(env, nets, jp.asarray(xs), jp.asarray(tops), n_steps, jax.random.key(seed))
+    rollout = nnx.jit(record_rollout, static_argnums=(0, 5))
+    ys = rollout(env, nets, jp.asarray(xs), jp.asarray(tops), jp.asarray(tilts), n_steps,
+                 jax.random.key(seed))
     ys = jax.tree.map(np.asarray, ys)
 
     parked = ys["n_parked"].max(axis=0)
@@ -215,15 +219,20 @@ def record(out_path: Path | str, *, task: str, config: Mapping[str, Any],
             foot_names=list(FEET), reward_terms=list(REWARD_TERMS),
             foot_pos_axes=["x", "z"],
             block_sensor_layout="[dist0, top0, dist1, top1] of the next obs_blocks blocks",
+            # Tilted courses: block top faces rotated about y (radians, > 0 rises
+            # forward). The block sensor never sees the tilt; course_top is the height
+            # of each top face's centre.
+            max_tilt_deg=float(np.rad2deg(np.abs(tilts).max())),
         ))
         f.create_dataset("target_proprio", data=obs, **gz)
         f.create_dataset("dones", data=dones, compression="gzip")
         for name in ("qpos", "qvel", "actions", "reward", "reward_terms", "foot_pos",
-                     "foot_ground_height", "block_sensor"):
+                     "foot_ground_height", "foot_ground_tilt", "block_sensor"):
             f.create_dataset(name, data=ys[name].astype(np.float32), **gz)
         f.create_dataset("max_torso_x", data=max_torso_x.astype(np.float32))
         f.create_dataset("course_x", data=xs)
         f.create_dataset("course_top", data=tops)
+        f.create_dataset("course_tilt", data=tilts)
         g = f.create_group("activations")
         for lname, arr in layers.items():
             g.create_dataset(lname, data=arr, **gz)
@@ -240,6 +249,7 @@ def record(out_path: Path | str, *, task: str, config: Mapping[str, Any],
         "n_layers": len(layers),
         "n_units": int(sum(a.shape[-1] for a in layers.values())),
         "terrain_observed": bool(env._terrain.observed),
+        "max_tilt_deg": round(float(np.rad2deg(np.abs(tilts).max())), 3),
         "max_torso_x": [round(float(v), 2) for v in max_torso_x],
         # Unscaled (the eval env has no RewardScalingWrapper): per-episode return.
         "mean_return": float(ys["reward"].sum(axis=0).mean()),

@@ -62,6 +62,14 @@ absolute position*, so every policy, at every speed, walks the same ground. The 
 rides in ``state.info``, so a vmapped batch can walk different courses. Whether it is
 there is a pytree-structure fact, so plain ``reset``/``step`` -- the training path --
 trace exactly as before.
+
+A course block can also be *tilted* about y (``course_tilt``, radians, > 0 rises
+forward), an eval-only perturbation training never sees. The tilt goes in
+``data.mocap_quat``, which like ``mocap_pos`` is per-world Data, so it needs no model
+change. A course block is described by its top-face centre ``(x, top)``; the box rotates
+about that point, so an untilted block is placed exactly as before. Ground height and the
+block sensor read the top face from ``mocap_pos``/``mocap_quat`` (:meth:`block_surfaces`).
+The sensor keeps reporting ``(distance to near edge, centre height)``: tilt is unobserved.
 """
 
 from __future__ import annotations
@@ -84,6 +92,20 @@ _BURY_DEPTH = 0.01
 #: Where a block goes once a fixed course has run out: far behind the start and buried.
 #: The recorder treats any block here as an error (the course was too short).
 PARK_X = -1000.0
+
+#: Largest course tilt accepted (a sanity bound; see ``check_course``).
+MAX_TILT = float(np.deg2rad(45.0))
+
+
+def tilt_quat(tilt: jax.Array) -> jax.Array:
+    """MuJoCo quaternion ``(w, x, y, z)`` that raises a block's +x end by ``tilt`` radians.
+
+    A positive rotation about +y lowers +x, so this rotates by ``-tilt``. ``tilt = 0``
+    gives exactly ``(1, 0, 0, 0)``.
+    """
+    half = 0.5 * tilt
+    zero = jp.zeros_like(tilt)
+    return jp.stack([jp.cos(half), zero, -jp.sin(half), zero], axis=-1)
 
 
 def sample_blocks(terrain, rng: jax.Array, n: int) -> tuple[jax.Array, jax.Array]:
@@ -250,9 +272,10 @@ class WalkerTerrain(walker.PlanarWalker):
     # Fixed courses
     # ------------------------------------------------------------------------------
 
-    def check_course(self, x, top) -> None:
+    def check_course(self, x, top, tilt=None) -> None:
         """Refuse a course this env cannot place (wrong length, too tall, too short)."""
         x, top = np.asarray(x), np.asarray(top)
+        tilt = np.zeros_like(top) if tilt is None else np.asarray(tilt)
         finite = np.isfinite(x)
         if finite.sum() < self._K:
             raise ValueError(f"course has {int(finite.sum())} blocks; this env places "
@@ -263,22 +286,51 @@ class WalkerTerrain(walker.PlanarWalker):
         if np.max(top[finite]) > limit:
             raise ValueError(f"course block of height {np.max(top[finite]):g} m would float "
                              f"(block_halfheight {self._H}: max {limit:g} m)")
+        top, tilt = top[finite], tilt[finite]
+        if np.any(np.abs(tilt) > MAX_TILT):
+            raise ValueError(f"course tilt {np.rad2deg(np.abs(tilt).max()):.1f} deg exceeds "
+                             f"{np.rad2deg(MAX_TILT):.0f} deg")
+        if np.any((top <= 1e-6) & (tilt != 0)):
+            raise ValueError("a buried (zero-height) course block cannot be tilted: it "
+                             "would poke up through the floor")
+        # The box's highest bottom corner must stay below the floor, as for an untilted
+        # block (at tilt 0 this is exactly the max_block_top rule above).
+        lowest_reach = top + self._L * np.abs(np.sin(tilt)) - 2 * self._H * np.cos(tilt)
+        if np.any(lowest_reach > -_BURY_DEPTH):
+            raise ValueError("a tilted course block would float: its bottom corner clears "
+                             "the floor")
 
-    def _course_mocap_pos(self, course_x: jax.Array, course_top: jax.Array) -> jax.Array:
-        x = course_x[: self._K]
-        return jp.stack([x, jp.zeros_like(x), self._block_z(course_top[: self._K])], axis=-1)
+    def _course_block(self, x: jax.Array, top: jax.Array,
+                      tilt: jax.Array) -> tuple[jax.Array, jax.Array]:
+        """``(mocap_pos, mocap_quat)`` for blocks with top-face centre ``(x, top)``.
 
-    def _recycle_course(self, mocap_pos: jax.Array, torso_x: jax.Array,
-                        course_x: jax.Array, course_top: jax.Array) -> jax.Array:
+        The box rotates about its top-face centre: its centre is the top centre minus
+        ``R(tilt) @ (0, 0, H)``. At ``tilt = 0`` this is exactly ``(x, 0, _block_z(top))``
+        and the identity quaternion.
+        """
+        s, c = jp.sin(tilt), jp.cos(tilt)
+        top = jp.where(top > 1e-6, top, -_BURY_DEPTH)
+        pos = jp.stack([x + self._H * s, jp.zeros_like(x), top - self._H * c], axis=-1)
+        return pos, tilt_quat(tilt)
+
+    def _course_mocap(self, course_x: jax.Array, course_top: jax.Array,
+                      course_tilt: jax.Array) -> tuple[jax.Array, jax.Array]:
+        k = self._K
+        return self._course_block(course_x[:k], course_top[:k], course_tilt[:k])
+
+    def _recycle_course(self, mocap_pos: jax.Array, mocap_quat: jax.Array,
+                        torso_x: jax.Array, course_x: jax.Array, course_top: jax.Array,
+                        course_tilt: jax.Array) -> tuple[jax.Array, jax.Array]:
         """``_recycle`` on a fixed course: recycled blocks take the next course entries.
 
-        Stateless. Positions are copied from the course exactly, so the front-most
-        block's course index is a ``searchsorted`` away; recycled blocks take the
-        entries after it, in any order (they all land at absolute course positions).
-        Past the end of the course (``+inf`` padding included) a block parks at
-        :data:`PARK_X`, buried.
+        Stateless. Each block's top-face centre is recovered from its pose (exactly the
+        course x when untilted, up to float error when tilted), so the front-most block's
+        course index is a ``searchsorted`` away; recycled blocks take the entries after
+        it, in any order (they all land at absolute course positions). Past the end of
+        the course (``+inf`` padding included) a block parks at :data:`PARK_X`, buried
+        and untilted.
         """
-        x = mocap_pos[:, 0]
+        x = self._top_centre_x(mocap_pos, mocap_quat)
         behind = x + self._L < torso_x - self._terrain.back_margin
         m = course_x.shape[0]
         # The front-most *live* block fixes the course index. Once every block is
@@ -286,20 +338,54 @@ class WalkerTerrain(walker.PlanarWalker):
         # searchsorted is 0, silently restarting the course from its beginning.
         live = x > PARK_X / 2
         front = jp.max(jp.where(live, x, -jp.inf))
-        nxt = jp.where(live.any(), jp.searchsorted(course_x, front, side="right"), m)
+        # Count of course entries at or before the front block. Entries are >= 2L apart,
+        # so "< front + L" counts the same as "<= front" and tolerates the float error
+        # of a recovered tilted top x.
+        nxt = jp.where(live.any(),
+                       jp.searchsorted(course_x, front + self._L, side="left"), m)
         idx = nxt + jp.cumsum(behind) - 1
         idx_c = jp.minimum(idx, m - 1)
-        cx, ct = course_x[idx_c], course_top[idx_c]
+        cx, ct, ctilt = course_x[idx_c], course_top[idx_c], course_tilt[idx_c]
         valid = (idx < m) & jp.isfinite(cx)
-        new_x = jp.where(behind, jp.where(valid, cx, PARK_X), x)
-        new_z = jp.where(behind,
-                         jp.where(valid, self._block_z(ct), -2.0 * self._H),
-                         mocap_pos[:, 2])
-        return jp.stack([new_x, mocap_pos[:, 1], new_z], axis=-1)
+        pos, quat = self._course_block(jp.where(valid, cx, PARK_X),
+                                       jp.where(valid, ct, 0.0),
+                                       jp.where(valid, ctilt, 0.0))
+        parked_z = jp.full_like(pos[:, 2], -2.0 * self._H)
+        pos = pos.at[:, 2].set(jp.where(valid, pos[:, 2], parked_z))
+        new_pos = jp.where(behind[:, None], pos, mocap_pos)
+        new_quat = jp.where(behind[:, None], quat, mocap_quat)
+        return new_pos, new_quat
+
+    # ------------------------------------------------------------------------------
+    # Block surfaces
+    # ------------------------------------------------------------------------------
+
+    def _top_centre_x(self, mocap_pos: jax.Array, mocap_quat: jax.Array) -> jax.Array:
+        w, qx, qy, qz = (mocap_quat[:, i] for i in range(4))
+        return mocap_pos[:, 0] + self._H * 2 * (qx * qz + w * qy)
+
+    def block_surfaces(self, data: mjx.Data) -> dict[str, jax.Array]:
+        """The top face of every block, from ``mocap_pos``/``mocap_quat``.
+
+        ``top_x``/``top_z`` are the top-face centre, ``slope`` is dz/dx along the face and
+        ``half_span`` its half-length along x. Read from the mocap state, not ``xpos``,
+        which is stale right after a recycle. With identity quaternions (training) every
+        rotation term is an exact 0 or 1, so the results equal the untilted formulas.
+        """
+        w, qx, qy, qz = (data.mocap_quat[:, i] for i in range(4))
+        r00 = 1 - 2 * (qy * qy + qz * qz)
+        r20 = 2 * (qx * qz - w * qy)
+        r22 = 1 - 2 * (qx * qx + qy * qy)
+        return dict(
+            top_x=self._top_centre_x(data.mocap_pos, data.mocap_quat),
+            top_z=data.mocap_pos[:, 2] + self._H * r22,
+            slope=r20 / r00,
+            half_span=self._L * r00,
+        )
 
     def block_tops(self, data: mjx.Data) -> jax.Array:
-        """Top height of every block (negative for a buried one)."""
-        return data.mocap_pos[:, 2] + self._H
+        """Top-face centre height of every block (negative for a buried one)."""
+        return self.block_surfaces(data)["top_z"]
 
     # ------------------------------------------------------------------------------
     # Env API
@@ -308,11 +394,14 @@ class WalkerTerrain(walker.PlanarWalker):
     def reset(self, rng: jax.Array) -> mjx_env.State:
         return self._reset(rng, None)
 
-    def reset_on_course(self, rng: jax.Array, course_x: jax.Array,
-                        course_top: jax.Array) -> mjx_env.State:
+    def reset_on_course(self, rng: jax.Array, course_x: jax.Array, course_top: jax.Array,
+                        course_tilt: jax.Array | None = None) -> mjx_env.State:
         """Reset onto a fixed course (see the module docstring). ``rng`` still sets the
-        initial pose, consumed exactly as :meth:`reset` does."""
-        return self._reset(rng, (course_x, course_top))
+        initial pose, consumed exactly as :meth:`reset` does. ``course_tilt`` defaults to
+        an untilted course."""
+        if course_tilt is None:
+            course_tilt = jp.zeros_like(course_top)
+        return self._reset(rng, (course_x, course_top, course_tilt))
 
     def _reset(self, rng: jax.Array, course) -> mjx_env.State:
         # The first three lines consume rng exactly as PlanarWalker.reset does, so the
@@ -326,12 +415,16 @@ class WalkerTerrain(walker.PlanarWalker):
             )
         )
         rng, rng_terrain = jax.random.split(rng)
+        if course is None:
+            mocap_pos, mocap_quat = self._initial_mocap_pos(rng_terrain), None
+        else:
+            mocap_pos, mocap_quat = self._course_mocap(*course)
 
         data = mjx_env.make_data(
             self.mj_model,
             qpos=qpos,
-            mocap_pos=(self._initial_mocap_pos(rng_terrain) if course is None
-                       else self._course_mocap_pos(*course)),
+            mocap_pos=mocap_pos,
+            mocap_quat=mocap_quat,
             impl=self.mjx_model.impl.value,
             naconmax=self._config.naconmax,
             njmax=self._config.njmax,
@@ -346,7 +439,7 @@ class WalkerTerrain(walker.PlanarWalker):
         }
         info = {"rng": rng}
         if course is not None:
-            info["course_x"], info["course_top"] = course
+            info["course_x"], info["course_top"], info["course_tilt"] = course
         reward_, done = jp.zeros(2)
         obs = self._get_obs(data, info)
         return mjx_env.State(data, obs, reward_, done, metrics, info)
@@ -362,11 +455,12 @@ class WalkerTerrain(walker.PlanarWalker):
         rng, rng_recycle = jax.random.split(state.info["rng"])
         torso_x = data.xpos[self._torso_id, 0]
         if "course_x" in state.info:     # static: a pytree-structure fact
-            new_pos = self._recycle_course(data.mocap_pos, torso_x,
-                                           state.info["course_x"], state.info["course_top"])
+            new_pos, new_quat = self._recycle_course(
+                data.mocap_pos, data.mocap_quat, torso_x, state.info["course_x"],
+                state.info["course_top"], state.info["course_tilt"])
+            data = data.replace(mocap_pos=new_pos, mocap_quat=new_quat)
         else:
-            new_pos = self._recycle(data.mocap_pos, torso_x, rng_recycle)
-        data = data.replace(mocap_pos=new_pos)
+            data = data.replace(mocap_pos=self._recycle(data.mocap_pos, torso_x, rng_recycle))
         info = {**state.info, "rng": rng}
 
         obs = self._get_obs(data, info)
@@ -393,18 +487,47 @@ class WalkerTerrain(walker.PlanarWalker):
         t = self._terrain
         n = int(t.obs_blocks)
         torso_x = data.xpos[self._torso_id, 0]
-        x = data.mocap_pos[:, 0]
+        b = self.block_surfaces(data)
+        # Edges at top_x -+ L, not the tilted face's half-span: on a tilted course the
+        # sensor reads what it would on the untilted twin course -- the tilt is unobserved.
+        x = b["top_x"]
         near_edge = x - self._L - torso_x
         ahead = x + self._L > torso_x
         key = jp.where(ahead, near_edge, jp.inf)
         idx = jp.argsort(key)[:n]
         dist = jp.clip(near_edge[idx], -2 * self._L, t.obs_max_distance)
-        tops = jp.maximum(self.block_tops(data)[idx], 0.0)
+        tops = jp.maximum(b["top_z"][idx], 0.0)
         return jp.stack([dist, tops], axis=-1).ravel()
 
+    def ground_under(self, data: mjx.Data, x: jax.Array) -> tuple[jax.Array, jax.Array]:
+        """``(height, tilt)`` of the surface seen from above at ``x``: the highest block
+        surface over ``x``, or the floor (0, 0). ``tilt`` is in radians, > 0 rising forward.
+
+        A tilted block's upper surface is its top face plus, past the top face's high
+        end, the side face below it, which leans away at ``90 deg - |tilt|`` (the side
+        face below the low end is undercut, so invisible from above). Untilted, that
+        side face is vertical and this is the flat-top formula.
+        """
+        b = self.block_surfaces(data)
+        slope, span = b["slope"], b["half_span"]
+        up = jp.where(slope < 0, -1.0, 1.0)          # uphill direction along x
+        u = up * (x - b["top_x"])                    # distance along it from the centre
+        z_top = b["top_z"] + slope * (x - b["top_x"])
+        # The side face falls from the high corner with slope -1/|tan|.
+        abs_slope = jp.abs(slope)
+        z_high = b["top_z"] + abs_slope * span
+        z_side = z_high - (u - span) / jp.maximum(abs_slope, 1e-12)
+        on_top = jp.abs(u) <= span
+        on_side = (u > span) & (abs_slope > 0)
+        z = jp.where(on_top, z_top, jp.where(on_side, z_side, 0.0))
+        tilt_top = jp.arctan(slope)
+        tilt_side = up * (jp.abs(tilt_top) - jp.pi / 2)
+        tilt = jp.where(on_top, tilt_top, tilt_side)
+        i = jp.argmax(z)
+        return jp.maximum(z[i], 0.0), jp.where(z[i] > 0.0, tilt[i], 0.0)
+
     def _ground_height_under(self, data: mjx.Data, x: jax.Array) -> jax.Array:
-        over = jp.abs(data.mocap_pos[:, 0] - x) <= self._L
-        return jp.maximum(jp.max(jp.where(over, self.block_tops(data), 0.0)), 0.0)
+        return self.ground_under(data, x)[0]
 
     def _get_stand_reward(self, data, action, info, metrics) -> jax.Array:
         if not self._terrain.relative_stand_height:

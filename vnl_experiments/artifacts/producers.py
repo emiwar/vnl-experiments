@@ -741,7 +741,8 @@ class DmcActivationsProducer(Producer):
 
     * ``course`` -- a course *set* from ``envs/terrain_courses/courses.json``
       (``h0.3_irr1``: one training-distribution course per episode; ``flat``;
-      ``stairs_h0.3``). Fixed courses are what make the ground identical across runs;
+      ``stairs_h0.3``; ``h0.3_irr1_tilt{5..30}``: the training courses with every block
+      tilted by that many degrees). Fixed courses are what make the ground identical across runs;
       see :mod:`vnl_experiments.envs.walker_courses` for why a seed is not enough.
     * ``step`` -- the checkpoint step, required and concrete (no ``"last"``), so a
       recording is pinned to exactly one set of weights; ``resolved.weights_spec_id``
