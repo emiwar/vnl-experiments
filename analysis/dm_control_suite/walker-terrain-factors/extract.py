@@ -25,10 +25,12 @@ Each combination is its own condition, named by the factors that are on
 Readouts, the same definitions as ``walker-terrain-first-look/data.csv``:
 
 * ``reward_480M``: mean eval reward over (430 M, 480 M]; NaN if the run has not got there.
-* ``reward_2B``: mean eval reward over (1.95 G, 2 G], only for runs whose history reaches
-  1.99 G (2 G runs log their last eval at 1.9968 G); NaN otherwise, including for every
-  480 M run and for 2 G runs that stopped or are still running. Never compare it with
-  ``reward_480M`` across cells without checking which runs have it.
+* ``reward_2B`` / ``reward_4B``: mean eval reward over (1.95 G, 2 G] / (3.95 G, 4 G], only
+  for runs whose history reaches 99.5 % of that (the last eval falls a little short of
+  the budget: 1.9968 G for a 2 G run); NaN otherwise, including for runs with a smaller
+  budget and for runs that stopped or are still running. A 4 G run also gets
+  ``reward_2B``. Never compare these with ``reward_480M`` across cells without checking
+  which runs have them.
 * ``steps_to_{900,800,700,600}``: first eval step at or above that level, up to 480 M;
   NaN if not reached within ``min(steps_trained, 480 M)``. Read ``steps_trained`` before
   treating NaN as "never".
@@ -78,9 +80,23 @@ PRE_EVAL_FIX_COMMIT = "d168093"
 CTRL_DT = 0.025
 READ_AT = 480_000_000
 WINDOW = 50_000_000
-#: reward_2B's window end, and how far a run must get for it to count.
-LONG_READ_AT = 2_000_000_000
-LONG_REACHED = 1_990_000_000
+#: Long readouts: column -> window end. A run counts once its history reaches
+#: LONG_REACHED of the window end.
+LONG_READS = {"reward_2B": 2_000_000_000, "reward_4B": 4_000_000_000}
+LONG_REACHED = 0.995
+#: The grid's actor. Other sizes are the actor-size sweep (seed i42, 2026-11-20 on),
+#: which has its own question and is excluded here.
+ACTOR = [256, 256, 256, 256]
+#: Commits whose training path is identical to the grid's original 5ec507a: later ones
+#: only add fixed-course recording (``reset_on_course``; ``reset``/``step`` trace as
+#: before), weights artifacts and requeue/slurm fixes. A commit not listed here stops
+#: the extract until its diff has been checked.
+COMMITS = {
+    "5ec507aa2a309c8bfe0e3d15af2a45c6c2c2ea8b",
+    "03f6cc5e2ffbdd97425e0abcb69435fd0b3d49f9",
+    "2dbee47c90aad521f71ba498ddcf273cc2dc3639",
+    "339ddee647e791ff1ee6ebf987c0de3c58428420",
+}
 LEVELS = (900, 800, 700, 600)
 
 FACTORS = ["efference", "forward_model", "blind", "privileged_critic", "servo"]
@@ -122,7 +138,6 @@ INVARIANTS = [
     "env_params.naconmax",
     "env_params.njmax",
     "env_params.impl",
-    "git_commit",
     "repos.nnx_ppo.commit",
     "repos.vnl_playground.commit",
 ]
@@ -174,6 +189,7 @@ def _grid(df: pd.DataFrame) -> pd.Series:
             & df["env_params.terrain.irregularity"].eq(1.0)
             & df["net_params.network_class"].isin(NETWORKS)
             & df["net_params.min_std"].eq(MIN_STD)
+            & df["net_params.actor_hidden_sizes"].astype(str).eq(str(ACTOR))
             & _noise(df).eq(0.0)
             & df["distill.teacher"].isna()
             & ~df["git_commit"].str.startswith(PRE_EVAL_FIX_COMMIT, na=False)
@@ -241,6 +257,10 @@ def check_invariants(runs: pd.DataFrame) -> None:
                if c in runs.columns and runs[c].dropna().astype(str).nunique() > 1}
     if varying:
         raise SystemExit(f"non-factor settings vary across the grid: {varying}")
+    unchecked = sorted(set(runs["git_commit"]) - COMMITS)
+    if unchecked:
+        raise SystemExit(f"commits not yet checked against the grid's training path "
+                         f"(see COMMITS): {unchecked}")
 
 
 def build(runs: pd.DataFrame, store: Store) -> pd.DataFrame:
@@ -253,15 +273,16 @@ def build(runs: pd.DataFrame, store: Store) -> pd.DataFrame:
             # coverage.txt names the gap and the command that closes it.
             s = None
         reward, n = _window(s, READ_AT)
-        long_done = s is not None and s.step.max() >= LONG_REACHED
-        reward_2b = _window(s, LONG_READ_AT)[0] if long_done else np.nan
+        long = {col: (_window(s, end)[0]
+                      if s is not None and s.step.max() >= LONG_REACHED * end else np.nan)
+                for col, end in LONG_READS.items()}
         rows.append({
             "wandb_id": r["wandb_id"],
             "condition": r["condition"],
             **{f: bool(factors.at[i, f]) for f in FACTORS},
             "seed_pair": f"i{int(r['seed'])}/p{int(r['config.seed'])}",
             "reward_480M": reward,
-            "reward_2B": reward_2b,
+            **long,
             **{f"steps_to_{lv}": _first_at(s, lv) for lv in LEVELS},
             "efference_length": int(r["net_params.efference_length"]),
             "servo_kp": float(pd.to_numeric(r["env_params.servo_kp"]) or 0.0),

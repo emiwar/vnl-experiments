@@ -1,53 +1,53 @@
-Coverage for 70 runs in walker-terrain-factors
+Coverage for 93 runs in walker-terrain-factors
 
-index  (spec_id=-): 70/70
+index  (spec_id=-): 93/93
     eff                             2/2   
-    eff+fm+priv                     6/6   
-    eff+fm+sensor+priv              3/3   
-    eff+fm+servo+priv               7/7   
-    eff+fm+servo+sensor+priv        3/3   
-    eff+priv                        6/6   
+    eff+fm+priv                     7/7   
+    eff+fm+sensor+priv              4/4   
+    eff+fm+servo+priv               8/8   
+    eff+fm+servo+sensor+priv        4/4   
+    eff+priv                        8/8   
     eff+sensor                      2/2   
-    eff+sensor+priv                 7/7   
+    eff+sensor+priv                 8/8   
     eff+servo                       1/1   
-    eff+servo+priv                  1/1   
+    eff+servo+priv                  3/3   
     eff+servo+sensor                1/1   
-    eff+servo+sensor+priv           2/2   
-    fm+priv                         1/1   
-    fm+sensor+priv                  2/2   
-    fm+servo+priv                   1/1   
-    fm+servo+sensor+priv            3/3   
-    none                            3/3   
-    priv                            4/4   
+    eff+servo+sensor+priv           3/3   
+    fm+priv                         2/2   
+    fm+sensor+priv                  3/3   
+    fm+servo+priv                   3/3   
+    fm+servo+sensor+priv            4/4   
+    none                            5/5   
+    priv                            6/6   
     sensor                          2/2   
-    sensor+priv                     4/4   
+    sensor+priv                     5/5   
     servo                           1/1   
-    servo+priv                      1/1   
+    servo+priv                      3/3   
     servo+sensor                    2/2   
-    servo+sensor+priv               5/5   
+    servo+sensor+priv               6/6   
 
-history:hist2000-8b97281e  (spec_id=hist2000-8b97281e): 70/70
+history:hist2000-8b97281e  (spec_id=hist2000-8b97281e): 93/93
     eff                             2/2   
-    eff+fm+priv                     6/6   
-    eff+fm+sensor+priv              3/3   
-    eff+fm+servo+priv               7/7   
-    eff+fm+servo+sensor+priv        3/3   
-    eff+priv                        6/6   
+    eff+fm+priv                     7/7   
+    eff+fm+sensor+priv              4/4   
+    eff+fm+servo+priv               8/8   
+    eff+fm+servo+sensor+priv        4/4   
+    eff+priv                        8/8   
     eff+sensor                      2/2   
-    eff+sensor+priv                 7/7   
+    eff+sensor+priv                 8/8   
     eff+servo                       1/1   
-    eff+servo+priv                  1/1   
+    eff+servo+priv                  3/3   
     eff+servo+sensor                1/1   
-    eff+servo+sensor+priv           2/2   
-    fm+priv                         1/1   
-    fm+sensor+priv                  2/2   
-    fm+servo+priv                   1/1   
-    fm+servo+sensor+priv            3/3   
-    none                            3/3   
-    priv                            4/4   
+    eff+servo+sensor+priv           3/3   
+    fm+priv                         2/2   
+    fm+sensor+priv                  3/3   
+    fm+servo+priv                   3/3   
+    fm+servo+sensor+priv            4/4   
+    none                            5/5   
+    priv                            6/6   
     sensor                          2/2   
-    sensor+priv                     4/4   
+    sensor+priv                     5/5   
     servo                           1/1   
-    servo+priv                      1/1   
+    servo+priv                      3/3   
     servo+sensor                    2/2   
-    servo+sensor+priv               5/5   
+    servo+sensor+priv               6/6   
