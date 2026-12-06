@@ -818,10 +818,104 @@ class DmcActivationsProducer(Producer):
         }
 
 
+class DmcEvalProducer(Producer):
+    """Per-episode return and distance of a walker-terrain policy on many random courses,
+    at several block tilts, as a small ``.npz``.
+
+    Delegates to :func:`vnl_experiments.dmc.eval_courses.evaluate`, which documents the
+    courses and the rollout. The complement of ``activations_dmc``: no activations or
+    per-step state, so it can afford hundreds of episodes per tilt level and give a
+    per-run score precise enough to compare single runs.
+
+    Spec:
+
+    * ``step`` -- the checkpoint step, required and concrete, as for ``activations_dmc``.
+    * ``n_courses`` -- random training-distribution courses, each walked at every level.
+    * ``tilts_deg`` -- tilt levels; 0 is the untilted course. Canonicalised to sorted
+      floats so ``[0, 10]`` and ``[0.0, 10.0]`` are one spec.
+    * ``height`` / ``irregularity`` / ``gap`` -- the courses' terrain (the
+      ``walker-terrain-factors`` training distribution by default). The run's own terrain
+      is not used, so every run walks the same courses; ``resolved.training_terrain_matches``
+      says whether they are its training distribution.
+    * ``course_seed`` (which courses) / ``seed`` (initial poses).
+    * ``courses_sha256`` -- filled in from the generated courses, never passed: a change in
+      the generator mints a different spec_id.
+
+    ``VERSION = 1`` (2026-12-06): new kind.
+    """
+
+    KIND = "eval_dmc"
+    VERSION = 1
+    EXT = ".npz"
+    NEEDS_CHECKPOINT = True
+    DEFAULTS = {"step": None, "n_courses": 256,
+                "tilts_deg": [0.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0],
+                "height": 0.3, "irregularity": 1.0, "gap": 1.0,
+                "course_seed": 0, "seed": 0, "courses_sha256": None}
+
+    def spec(self, **overrides: Any) -> dict[str, Any]:
+        from vnl_experiments.dmc import eval_courses
+
+        given_sha = overrides.pop("courses_sha256", None)
+        spec = super().spec(**overrides)
+        if spec["step"] is not None:
+            spec["step"] = int(spec["step"])
+        for key in ("n_courses", "course_seed", "seed"):
+            spec[key] = int(spec[key])
+        for key in ("height", "irregularity", "gap"):
+            spec[key] = float(spec[key])
+        tilts = sorted({float(t) for t in spec["tilts_deg"]})
+        if not tilts or min(tilts) < 0:
+            raise ValueError(f"tilts_deg must be non-negative degrees, got {tilts}")
+        spec["tilts_deg"] = tilts
+        sha = eval_courses.courses_sha256(spec["n_courses"], course_seed=spec["course_seed"],
+                                          height=spec["height"],
+                                          irregularity=spec["irregularity"], gap=spec["gap"])
+        if given_sha is not None and given_sha != sha:
+            raise ValueError(f"these courses now hash to {sha[:12]}, not the requested "
+                             f"{str(given_sha)[:12]}: the course generator has changed")
+        spec["courses_sha256"] = sha
+        return spec
+
+    def prefix(self, spec: Mapping[str, Any]) -> str:
+        if spec.get("step") is None:
+            raise ValueError("eval_dmc needs --set step=<int>")
+        return f"edmc-n{spec['n_courses']}-s{spec['step']:010d}"
+
+    def produce(self, wandb_id: str, spec: Mapping[str, Any], out_path: Path,
+                ctx: Mapping[str, Any]) -> dict[str, Any]:
+        from vnl_experiments.dmc.eval_courses import evaluate
+        from vnl_experiments.dmc.record_activations import load_checkpoint_step
+
+        ckpt_dir = ctx.get("checkpoint_dir")
+        if ckpt_dir is None:
+            raise FileNotFoundError(
+                f"no checkpoint found for {wandb_id}; evals must run where the "
+                f"checkpoints live (see `artifacts plan --kind eval_dmc`)")
+        task = ctx.get("env_class")
+        if not task:
+            raise ValueError(f"no task for {wandb_id} in the run index")
+        config, arrays, source_sha = load_checkpoint_step(ckpt_dir, spec["step"])
+        facts = evaluate(out_path, task=task, config=config, arrays=arrays,
+                         step=spec["step"], n_courses=spec["n_courses"],
+                         tilts_deg=spec["tilts_deg"], course_seed=spec["course_seed"],
+                         seed=spec["seed"], height=spec["height"],
+                         irregularity=spec["irregularity"], gap=spec["gap"])
+        env_params = config.get("env_params", {})
+        return {
+            **facts,
+            "source_sha256": source_sha,
+            "weights_spec_id": weights_mod.weights_spec_id(spec["step"]),
+            "terrain": env_params.get("terrain"),
+            "servo_kp": env_params.get("servo_kp"),
+            "impl": env_params.get("impl"),
+        }
+
+
 PRODUCERS: dict[str, Producer] = {
     p.KIND: p() for p in (HistoryProducer, TimingProducer, EvalProducer,
                           ActivationsProducer, VideoProducer, TraceProducer,
-                          WeightsProducer, DmcActivationsProducer)
+                          WeightsProducer, DmcActivationsProducer, DmcEvalProducer)
 }
 
 

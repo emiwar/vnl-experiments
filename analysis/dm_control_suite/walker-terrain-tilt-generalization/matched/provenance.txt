@@ -1,0 +1,86 @@
+Producer stacks of the matched-reward activations_dmc recordings.
+
+level 800, tilt  0 deg: 50 recordings
+    commit  2389006 (49), 339ddee (1)
+    impl    warp (50)
+    mujoco  4.0.0 (50)
+    warp    1.19.0 (50)
+    gpu     NVIDIA H200 (50)
+level 800, tilt  5 deg: 50 recordings
+    commit  2389006 (50)
+    impl    warp (50)
+    mujoco  4.0.0 (50)
+    warp    1.19.0 (50)
+    gpu     NVIDIA H200 (50)
+level 800, tilt 10 deg: 50 recordings
+    commit  2389006 (49), 2600ff1 (1)
+    impl    warp (50)
+    mujoco  4.0.0 (50)
+    warp    1.19.0 (50)
+    gpu     NVIDIA H200 (49), NVIDIA A100-SXM4-40GB (1)
+level 800, tilt 15 deg: 50 recordings
+    commit  2389006 (50)
+    impl    warp (50)
+    mujoco  4.0.0 (50)
+    warp    1.19.0 (50)
+    gpu     NVIDIA H200 (50)
+level 800, tilt 20 deg: 50 recordings
+    commit  2389006 (49), 2600ff1 (1)
+    impl    warp (50)
+    mujoco  4.0.0 (50)
+    warp    1.19.0 (50)
+    gpu     NVIDIA H200 (49), NVIDIA A100-SXM4-40GB (1)
+level 800, tilt 25 deg: 50 recordings
+    commit  2389006 (50)
+    impl    warp (50)
+    mujoco  4.0.0 (50)
+    warp    1.19.0 (50)
+    gpu     NVIDIA H200 (50)
+level 800, tilt 30 deg: 50 recordings
+    commit  2389006 (49), 2600ff1 (1)
+    impl    warp (50)
+    mujoco  4.0.0 (50)
+    warp    1.19.0 (50)
+    gpu     NVIDIA H200 (49), NVIDIA A100-SXM4-40GB (1)
+level 850, tilt  0 deg: 36 recordings
+    commit  2389006 (30), 339ddee (5), 2600ff1 (1)
+    impl    warp (36)
+    mujoco  4.0.0 (36)
+    warp    1.19.0 (36)
+    gpu     NVIDIA H200 (35), NVIDIA A100-SXM4-40GB (1)
+level 850, tilt  5 deg: 36 recordings
+    commit  2389006 (36)
+    impl    warp (36)
+    mujoco  4.0.0 (36)
+    warp    1.19.0 (36)
+    gpu     NVIDIA H200 (36)
+level 850, tilt 10 deg: 36 recordings
+    commit  2389006 (30), 2600ff1 (6)
+    impl    warp (36)
+    mujoco  4.0.0 (36)
+    warp    1.19.0 (36)
+    gpu     NVIDIA H200 (30), NVIDIA A100-SXM4-40GB (6)
+level 850, tilt 15 deg: 36 recordings
+    commit  2389006 (36)
+    impl    warp (36)
+    mujoco  4.0.0 (36)
+    warp    1.19.0 (36)
+    gpu     NVIDIA H200 (36)
+level 850, tilt 20 deg: 36 recordings
+    commit  2389006 (30), 2600ff1 (6)
+    impl    warp (36)
+    mujoco  4.0.0 (36)
+    warp    1.19.0 (36)
+    gpu     NVIDIA H200 (30), NVIDIA A100-SXM4-40GB (6)
+level 850, tilt 25 deg: 36 recordings
+    commit  2389006 (36)
+    impl    warp (36)
+    mujoco  4.0.0 (36)
+    warp    1.19.0 (36)
+    gpu     NVIDIA H200 (36)
+level 850, tilt 30 deg: 36 recordings
+    commit  2389006 (30), 2600ff1 (6)
+    impl    warp (36)
+    mujoco  4.0.0 (36)
+    warp    1.19.0 (36)
+    gpu     NVIDIA H200 (30), NVIDIA A100-SXM4-40GB (6)

@@ -101,7 +101,7 @@ python -m vnl_experiments.artifacts pull   --kind eval --runs analysis/<q>/runs.
 python -m vnl_experiments.artifacts verify
 ```
 
-### The eight kinds
+### The nine kinds
 
 | kind | what | cost | where it can run |
 |---|---|---|---|
@@ -113,6 +113,7 @@ python -m vnl_experiments.artifacts verify
 | `video` | rendered rollout mp4 + qpos h5 + stats | minutes, GPU | needs a checkpoint |
 | `weights` | network weights of **one checkpoint step** as flat `.npz` | seconds, CPU, 0.1–30 MB each | needs a checkpoint |
 | `activations_dmc` | walker-terrain unit activations + state on a **fixed course set** | seconds, GPU, 14–20 MB each | needs a checkpoint |
+| `eval_dmc` | walker-terrain per-episode return + distance on **many random courses × tilt levels** | ~1–2 min, GPU, ~20 KB each | needs a checkpoint |
 
 `eval` and `trace` are the same rollout at two resolutions, and the boundary between them
 is worth knowing before reaching for one. `eval` reduces each dataset to cross-clip
@@ -265,6 +266,42 @@ python -m vnl_experiments.artifacts pull --kind activations_dmc --runs analysis/
 The step is required and concrete. `resolved.weights_spec_id` joins a recording to the
 `weights` artifact of the same checkpoint. A course file that has been regenerated changes
 `course_sha256`, and with it the spec_id.
+
+### Walker-terrain scores: many random courses
+
+`activations_dmc` keeps everything about 3 episodes, and 3 episodes are not enough to
+score a single run: one fall costs 100–300 return, so a 3-episode mean has noise of
+±45–85 and reliability ≈ 0.75 untilted, ≈ 0.44 at 30° tilt. `eval_dmc`
+(`dmc/eval_courses.py`) keeps only `return` and `distance_m`, `[n_tilts, n_courses]`, on
+`n_courses` random training-distribution courses (default 256), each walked at every
+level of `tilts_deg` (default 0, 5, …, 30):
+- **Paired.** Every level walks the same block layouts, with the same blocks tilted the
+  same way, from the same starting pose. So 0° is the untilted twin of every tilted
+  episode.
+- **Not committed.** Courses are regenerated from the spec (seeds from 1 000 000, clear of
+  the committed courses), and `courses_sha256` in the spec pins them.
+- **Same measurement as `activations_dmc`.** It is the same bare eval env and
+  deterministic actions. `eval_courses_test` checks the returns equal the
+  `activations_dmc` rollout's on the same courses.
+- **Fixed batch shape.** Episodes run in chunks of exactly 2048 (well under the 8192
+  training envs). The batch shape changes float results slightly in a chaotic rollout, so
+  fixing it makes an episode's score independent of `n_courses`.
+- **Terrain.** The spec's terrain (`height`/`irregularity`/`gap`, default 0.3/1/1), not
+  the run's, so all runs walk the same courses; `resolved.training_terrain_matches` flags
+  a run trained elsewhere.
+
+With an episode SD of ~80 untilted and ~110–150 tilted, 256 courses give a run mean good
+to about ±5–9 per level.
+
+```bash
+# cluster: one step for all runs
+sbatch slurm_eval.sh runs.csv eval_dmc --set step=480215040
+# cluster: per-run steps (a TSV of wandb_id, step), e.g. matched-reward checkpoints
+sbatch analysis/dm_control_suite/walker-terrain-tilt-generalization/run_eval_dmc.sh \
+    analysis/dm_control_suite/walker-terrain-matched-reward/eval_list_800.tsv
+# laptop
+python -m vnl_experiments.artifacts pull --kind eval_dmc --runs analysis/<q>/runs.csv
+```
 
 ### Weights: one artifact per checkpoint step
 

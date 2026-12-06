@@ -1,0 +1,72 @@
+Producer stacks of the activations_dmc recordings, per tilt level.
+Counts are recordings (one per run).
+
+tilt  0 deg (h0.3_irr1): 84 recordings
+    commit   339ddee (62), 2600ff1 (22)
+    dirty    True (83), False (1)
+    impl     warp (84)
+    mujoco   4.0.0 (84)
+    warp     1.19.0 (84)
+    jax      0.12.0.1 (84)
+    nnx_ppo  21d66431 (84)
+    gpu      NVIDIA H200 (62), NVIDIA A100-SXM4-40GB (22)
+
+tilt  5 deg (h0.3_irr1_tilt5): 84 recordings
+    commit   2389006 (84)
+    dirty    True (82), False (2)
+    impl     warp (84)
+    mujoco   4.0.0 (84)
+    warp     1.19.0 (84)
+    jax      0.12.0.1 (84)
+    nnx_ppo  21d66431 (84)
+    gpu      NVIDIA H200 (84)
+
+tilt 10 deg (h0.3_irr1_tilt10): 84 recordings
+    commit   2600ff1 (84)
+    dirty    True (84)
+    impl     warp (84)
+    mujoco   4.0.0 (84)
+    warp     1.19.0 (84)
+    jax      0.12.0.1 (84)
+    nnx_ppo  21d66431 (84)
+    gpu      NVIDIA A100-SXM4-40GB (84)
+
+tilt 15 deg (h0.3_irr1_tilt15): 84 recordings
+    commit   2389006 (84)
+    dirty    True (82), False (2)
+    impl     warp (84)
+    mujoco   4.0.0 (84)
+    warp     1.19.0 (84)
+    jax      0.12.0.1 (84)
+    nnx_ppo  21d66431 (84)
+    gpu      NVIDIA H200 (84)
+
+tilt 20 deg (h0.3_irr1_tilt20): 84 recordings
+    commit   2600ff1 (84)
+    dirty    True (84)
+    impl     warp (84)
+    mujoco   4.0.0 (84)
+    warp     1.19.0 (84)
+    jax      0.12.0.1 (84)
+    nnx_ppo  21d66431 (84)
+    gpu      NVIDIA A100-SXM4-40GB (84)
+
+tilt 25 deg (h0.3_irr1_tilt25): 84 recordings
+    commit   2389006 (84)
+    dirty    True (83), False (1)
+    impl     warp (84)
+    mujoco   4.0.0 (84)
+    warp     1.19.0 (84)
+    jax      0.12.0.1 (84)
+    nnx_ppo  21d66431 (84)
+    gpu      NVIDIA H200 (84)
+
+tilt 30 deg (h0.3_irr1_tilt30): 84 recordings
+    commit   2600ff1 (84)
+    dirty    True (84)
+    impl     warp (84)
+    mujoco   4.0.0 (84)
+    warp     1.19.0 (84)
+    jax      0.12.0.1 (84)
+    nnx_ppo  21d66431 (84)
+    gpu      NVIDIA A100-SXM4-40GB (84)

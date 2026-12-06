@@ -1,0 +1,41 @@
+77 runs in the cohort (factors|*). A run is evaluable at a level if it trained past that level's checkpoint (ckpt_ok in the matched-reward folder).
+
+level 800: 50/77 runs evaluable
+    eff+fm+priv                  6/7
+    eff+fm+sensor+priv           4/4
+    eff+fm+servo+priv            7/8
+    eff+fm+servo+sensor+priv     4/4
+    eff+priv                     3/8
+    eff+sensor+priv              6/8
+    eff+servo+priv               1/3
+    eff+servo+sensor+priv        3/3
+    fm+priv                      0/2
+    fm+sensor+priv               3/3
+    fm+servo+priv                3/3
+    fm+servo+sensor+priv         4/4
+    priv                         1/6
+    sensor+priv                  1/5
+    servo+priv                   1/3
+    servo+sensor+priv            3/6
+  recordings per tilt: 0°: 50/50, 5°: 50/50, 10°: 50/50, 15°: 50/50, 20°: 50/50, 25°: 50/50, 30°: 50/50
+
+level 850: 36/77 runs evaluable
+    eff+fm+priv                  3/7
+    eff+fm+sensor+priv           4/4
+    eff+fm+servo+priv            4/8
+    eff+fm+servo+sensor+priv     4/4
+    eff+priv                     3/8
+    eff+sensor+priv              3/8
+    eff+servo+priv               1/3
+    eff+servo+sensor+priv        2/3
+    fm+priv                      0/2
+    fm+sensor+priv               1/3
+    fm+servo+priv                1/3
+    fm+servo+sensor+priv         4/4
+    priv                         1/6
+    sensor+priv                  1/5
+    servo+priv                   1/3
+    servo+sensor+priv            3/6
+  recordings per tilt: 0°: 36/36, 5°: 36/36, 10°: 36/36, 15°: 36/36, 20°: 36/36, 25°: 36/36, 30°: 36/36
+
+GAPS: none
