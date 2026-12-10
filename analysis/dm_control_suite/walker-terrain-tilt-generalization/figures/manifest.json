@@ -1,4 +1,8 @@
 {
+  "dmc_effects_by_tilt.png": "walker-terrain-tilt-generalization  \u00b7  effects.csv a021c287  \u00b7  vnl-experiments 467c016  \u00b7  2026-12-07",
+  "dmc_effects_matched.png": "walker-terrain-tilt-generalization  \u00b7  effects.csv a021c287  \u00b7  vnl-experiments 467c016  \u00b7  2026-12-07",
+  "dmc_matched_ranking.png": "walker-terrain-tilt-generalization  \u00b7  cells.csv 3bebf3db  \u00b7  data.csv 9c6d7d76  \u00b7  vnl-experiments 467c016  \u00b7  2026-12-07",
+  "dmc_measurement.png": "walker-terrain-tilt-generalization  \u00b7  data.csv 9c6d7d76  \u00b7  data.csv cafc875d  \u00b7  data.csv f76442ee  \u00b7  vnl-experiments 467c016  \u00b7  2026-12-07",
   "effects_by_tilt.png": "walker-terrain-tilt-generalization  \u00b7  effects.csv c5fbd596  \u00b7  vnl-experiments 2389006  \u00b7  2026-12-06",
   "matched_pairs.png": "walker-terrain-tilt-generalization  \u00b7  pairs.csv 69e44dd6  \u00b7  vnl-experiments 2389006  \u00b7  2026-12-06",
   "overview.png": "walker-terrain-tilt-generalization  \u00b7  data.csv cafc875d  \u00b7  vnl-experiments 2389006  \u00b7  2026-12-06",

@@ -1,0 +1,10 @@
+test,basis,tilt,stat,p,n_cells,n_runs
+anova_cells,reward_800,0,1.5935,0.14945,11,46.0
+anova_cells,reward_800,30,10.35513,0.0,11,46.0
+anova_cells,reward_800,5-30,5.27032,0.0001,11,46.0
+anova_cells,reward_850,0,2.22728,0.0677,9,30.0
+anova_cells,reward_850,30,6.99502,0.00016,9,30.0
+anova_cells,reward_850,5-30,5.57306,0.00074,9,30.0
+cell_rank_800_vs_850,both,0,0.26429,0.34117,15,
+cell_rank_800_vs_850,both,30,0.81786,0.0002,15,
+cell_rank_800_vs_850,both,5-30,0.73571,0.00177,15,

@@ -1,0 +1,7 @@
+# collage_2x2_tilt25_servo_sensor.mp4: 25 deg tilted blocks, matched training reward 800; rows servo off/on, columns block sensor off/on (all eff+fm+priv).
+# Course choice, RMS z of the four episodes vs each run's 256-course mean at 25 deg: s0 0.41, s1 0.50, s2 0.44 -> s0.
+tile,cell,wandb_id,ckpt_step,course,episode_return,episode_distance_m,dmc_return_25deg,dmc_return_5_30,cell_mean_5_30,recording_gpu
+0,eff+fm+priv,l4ro8epf,350208000,h0.3_irr1_s0_tilt25,607.2,22.34,609.9,686.1,683.6,NVIDIA H200
+1,eff+fm+sensor+priv,t7k5z2vm,220200960,h0.3_irr1_s0_tilt25,549.9,17.78,657.6,723.3,720.8,NVIDIA H200
+2,eff+fm+servo+priv,4u3vdp6y,300072960,h0.3_irr1_s0_tilt25,548.7,19.34,573.1,665.0,664.1,NVIDIA H200
+3,eff+fm+servo+sensor+priv,e3rowege,150159360,h0.3_irr1_s0_tilt25,540.4,16.12,591.2,676.4,672.9,NVIDIA H200

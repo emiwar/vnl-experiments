@@ -1,0 +1,11 @@
+eval_dmc coverage: one artifact per (basis, run).
+
+budget_480M  factors  84/84
+reward_800   delay    6/6
+reward_800   factors  50/50
+reward_800   size     33/33
+reward_850   delay    6/6
+reward_850   factors  36/36
+reward_850   size     21/21
+
+GAPS: none

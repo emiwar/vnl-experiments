@@ -290,8 +290,11 @@ level of `tilts_deg` (default 0, 5, …, 30):
   the run's, so all runs walk the same courses; `resolved.training_terrain_matches` flags
   a run trained elsewhere.
 
-With an episode SD of ~80 untilted and ~110–150 tilted, 256 courses give a run mean good
-to about ±5–9 per level.
+Measured on the walker-terrain factor grid (`walker-terrain-tilt-generalization`): the SD
+across courses within a run is ~100–120 untilted and ~130–150 tilted, so 256 courses give
+a run mean good to about ±7–9 per level. Split-half reliability is ≥ 0.99 at a fixed
+budget, and 0.96–0.98 for the 5–30° mean even among runs matched on training reward
+(between-run SD ~20).
 
 ```bash
 # cluster: one step for all runs

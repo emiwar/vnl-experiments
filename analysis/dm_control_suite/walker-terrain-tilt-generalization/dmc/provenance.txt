@@ -1,0 +1,37 @@
+Producer stacks of the eval_dmc artifacts read, per basis.
+
+budget_480M: 84 artifacts
+    commit          467c016 (84)
+    dirty           True (84)
+    impl            warp (84)
+    mujoco          4.0.0 (84)
+    warp            1.19.0 (84)
+    jax             0.12.0.1 (84)
+    nnx_ppo         21d66431 (84)
+    gpu             NVIDIA A100-SXM4-80GB (84)
+    network_class   DelayedMLP (51), FlatForwardModel (33)
+    terrain_matches True (84)
+
+reward_800: 89 artifacts
+    commit          467c016 (89)
+    dirty           True (89)
+    impl            warp (89)
+    mujoco          4.0.0 (89)
+    warp            1.19.0 (89)
+    jax             0.12.0.1 (89)
+    nnx_ppo         21d66431 (89)
+    gpu             NVIDIA A100-SXM4-80GB (89)
+    network_class   FlatForwardModel (48), DelayedMLP (41)
+    terrain_matches True (89)
+
+reward_850: 63 artifacts
+    commit          467c016 (63)
+    dirty           True (63)
+    impl            warp (63)
+    mujoco          4.0.0 (63)
+    warp            1.19.0 (63)
+    jax             0.12.0.1 (63)
+    nnx_ppo         21d66431 (63)
+    gpu             NVIDIA A100-SXM4-80GB (63)
+    network_class   FlatForwardModel (33), DelayedMLP (30)
+    terrain_matches True (63)
